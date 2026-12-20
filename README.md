@@ -20,6 +20,7 @@ Built with Java Servlets, JSP and PostgreSQL, and designed to run on AWS. Terraf
 - **Runs on AWS without servers to manage:** CloudFront, S3, Lambda (container image) and a private RDS PostgreSQL database, all defined in Terraform (see [Running on AWS](#running-on-aws))
 - **Automatic, keyless deployments:** every push to `main` is tested, scanned and deployed with short-lived credentials (see [CI/CD pipeline](#cicd-pipeline))
 - **Monitored:** a budget, six alarms, an outside uptime check and a [runbook](docs/runbook.md)
+- **Optional AI incident reports:** when an alarm fires, Claude can suggest the likely cause and next steps; off by default (see [Where AI is used](#where-ai-is-used))
 - **Full-stack Java web app:** 18 servlets and helper classes, 24 JSP pages and 8 PostgreSQL tables
 - **Two roles with separate dashboards:** donors manage their own listings, and staff manage every donation, pickup and payment
 - **Built with security in mind:** a deny-by-default auth filter, PBKDF2 password hashing, CSRF tokens, prepared statements, escaped output and security headers (see [Security](#security))
@@ -43,6 +44,7 @@ Built with Java Servlets, JSP and PostgreSQL, and designed to run on AWS. Terraf
 | CI/CD with no stored cloud keys | `.github/workflows/pipeline.yml`, `infra/bootstrap/github.tf` (GitHub OIDC, scoped deploy role) |
 | Infrastructure as code | `infra/` (Terraform: Lambda, RDS, S3, CloudFront) |
 | Monitoring and incident response | `infra/monitoring/`, `.github/workflows/uptime.yml`, `docs/runbook.md` |
+| AI-assisted incident reports (optional) | `assistant/handler.py`, `infra/monitoring/assistant.tf` |
 | Containerised services and networking | `frontend/`, `backend/` (one Dockerfile each), `compose.yaml` |
 
 ## How it works, start to finish
@@ -429,7 +431,7 @@ A real run, from push to live in about 5 minutes ([see all runs](https://github.
 ### Monitoring
 
 - **Budget and alarms** (`infra/monitoring`, Terraform): emails for a $20 monthly budget, backend errors, throttling, and database outage, CPU and storage. The [runbook](docs/runbook.md) says what to do for each one. It is applied by hand, so the pipeline can't switch off its own alarms.
-- **Incident assistant** (`assistant/`): when an alarm fires, a read-only Lambda function emails the error logs, metrics, database status, recent deploys and the runbook's advice, with secrets and personal data removed. It can also have Claude write the diagnosis; that option is off by default because it costs money per report.
+- **Incident assistant** (`assistant/`): when an alarm fires, a read-only Lambda function emails the error logs, metrics, database status, recent deploys and the runbook's advice, with secrets and personal data removed. Claude can write the report instead: see [Where AI is used](#where-ai-is-used).
 - **Uptime check** (`.github/workflows/uptime.yml`): opens the live site from outside AWS every 15 minutes.
 
 All six alarms OK in CloudWatch:
@@ -441,6 +443,26 @@ The two emails from a test alarm:
 | CloudWatch alarm | Incident assistant's report |
 |---|---|
 | ![Alarm email for a test of ngo-prod-backend-errors](docs/screenshots/alarm-email.png) | ![Incident report email with runbook advice, logs and metrics](docs/screenshots/incident-report-email.png) |
+
+### Where AI is used
+
+AI has one optional job here: helping the person who runs the site understand an incident. Donors and NGO staff never use it, and the website works fully without it.
+
+```mermaid
+flowchart LR
+    A[CloudWatch alarm] --> B[Assistant Lambda<br/>collects the evidence]
+    B --> C[Secrets and personal<br/>data removed]
+    C -->|AI off, the default| D[Email: evidence and<br/>runbook advice]
+    C -->|AI on| E[Claude] --> F[Email: likely cause<br/>and next steps]
+```
+
+- **Off by default:** each AI report costs money, so `assistant_provider` is `"none"`. The AI mode is built, but so far only the free mode has been used on AWS.
+- **It only advises:** the assistant reads logs, metrics and status and sends an email. It can't change the site, and each AI report says to check it before acting on it.
+- **Safe input:** the log text is marked as data, and Claude is told never to follow instructions found in it.
+- **Limited cost:** at most 10 reports a day.
+- **Works if AI fails:** if Claude can't be reached, the normal evidence email is sent instead.
+
+To turn it on, see [the incident report](docs/runbook.md#the-incident-report) in the runbook.
 
 ## Releasing the Docker Hub images
 
