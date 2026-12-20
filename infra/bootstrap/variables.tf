@@ -1,7 +1,7 @@
 variable "github_subject_prefix" {
   description = "Repository part of the GitHub OIDC subject, with immutable IDs (gh api repos/OWNER/REPO/actions/oidc/customization/sub)"
   type        = string
-  default     = "repo:onkarghugare08@181204241/Java-Project@1036688835"
+  default     = "repo:onkarghugare08@181204241/save-poor-aws-serverless@1036688835"
 }
 
 variable "project" {

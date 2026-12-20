@@ -1,6 +1,6 @@
 # Save Poor: food and clothes donation platform
 
-[![pipeline](https://github.com/onkarghugare08/Java-Project/actions/workflows/pipeline.yml/badge.svg)](https://github.com/onkarghugare08/Java-Project/actions/workflows/pipeline.yml)
+[![pipeline](https://github.com/onkarghugare08/save-poor-aws-serverless/actions/workflows/pipeline.yml/badge.svg)](https://github.com/onkarghugare08/save-poor-aws-serverless/actions/workflows/pipeline.yml)
 
 ![Java](https://img.shields.io/badge/Java-17-orange) ![Servlets/JSP](https://img.shields.io/badge/Servlets%20%2F%20JSP-3.1-blue) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-336791) ![Tomcat](https://img.shields.io/badge/Tomcat-9-yellow) ![Terraform](https://img.shields.io/badge/Terraform-AWS-7B42BC) ![AWS](https://img.shields.io/badge/AWS-Lambda%20%7C%20RDS%20%7C%20CloudFront-FF9900)
 
@@ -278,8 +278,8 @@ docs/screenshots/
 
 You only need **Docker Desktop**. The images are already built: [`onkar1817/ngo-frontend`](https://hub.docker.com/r/onkar1817/ngo-frontend) and [`onkar1817/ngo-backend`](https://hub.docker.com/r/onkar1817/ngo-backend).
 ```bash
-git clone https://github.com/onkarghugare08/Java-Project.git
-cd Java-Project
+git clone https://github.com/onkarghugare08/save-poor-aws-serverless.git
+cd save-poor-aws-serverless
 docker compose pull
 docker compose up -d --no-build
 ```
@@ -342,7 +342,7 @@ flowchart LR
     D --> E[Smoke test<br/>on the live site]
 ```
 
-A real run, from push to live in about 5 minutes ([see all runs](https://github.com/onkarghugare08/Java-Project/actions/workflows/pipeline.yml)):
+A real run, from push to live in about 5 minutes ([see all runs](https://github.com/onkarghugare08/save-poor-aws-serverless/actions/workflows/pipeline.yml)):
 
 ![Pipeline run on GitHub Actions: build, test and scan on two CPU types, Terraform checks, then deploy to AWS](docs/screenshots/pipeline.png)
 

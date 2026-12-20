@@ -24,7 +24,7 @@ variable "assistant_provider" {
 variable "github_repository" {
   description = "Public repository whose recent commits the assistant reads"
   type        = string
-  default     = "onkarghugare08/Java-Project"
+  default     = "onkarghugare08/save-poor-aws-serverless"
 }
 
 variable "monthly_budget_usd" {
