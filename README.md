@@ -8,7 +8,7 @@ A web app for a small NGO in Gadhinglaj. Donors list spare food and clothes and 
 
 Built with Java Servlets, JSP and PostgreSQL, and designed to run on AWS. Terraform builds the infrastructure, and GitHub Actions tests and deploys every push while the deployment is on.
 
-> **The AWS deployment is switched off to save cost.** It ran on AWS in December 2026; the screenshots below are from it. You can [run the app locally](#run-it-locally) with Docker, or rebuild it on AWS with the Terraform code here.
+> **The AWS deployment is switched off to save cost.** It ran on AWS in December 2026; the screenshots below are from it. You can [run the app locally](#run-it-locally) with Docker, or [start it on AWS](#run-it-on-aws) and [delete it again](#delete-everything-from-aws) when you are done.
 
 > **Portfolio project.** Please don't enter real personal details. Payments run in demo mode, and no real money is taken.
 
@@ -80,7 +80,7 @@ flowchart TD
 | 3 | Add the repository's variables and secrets on GitHub | Automatic deployments work from now on |
 | 4 | `bash scripts/build-assistant.sh`, then `terraform apply` in `infra/monitoring` | Budget, alarms and the incident assistant |
 
-Each step shows its plan and asks before it creates anything. To try the app without AWS, see [Run it locally](#run-it-locally).
+The Terraform steps show their plan and ask before they create anything. All the commands, including how to delete everything, are in [Run it on AWS](#run-it-on-aws). To try the app without AWS, see [Run it locally](#run-it-locally).
 
 ### 2. From code to the live site
 
@@ -318,6 +318,82 @@ Check the database settings in `backend/src/main/webapp/WEB-INF/web.xml` (defaul
   # (or admin.passwordHash in web.xml), then run: docker compose up -d
   docker compose run --rm backend java -cp webapps/ROOT/WEB-INF/classes ngo.Passwords
   ```
+
+## Run it on AWS
+
+> **This costs money:** about $18 a month without AWS credits, nearly all of it for the database. [Delete everything](#delete-everything-from-aws) when you are done.
+
+You need **Docker Desktop** (running), **Terraform 1.10+**, the **AWS CLI** (signed in), the **GitHub CLI** (signed in) and **Python**. Run the commands in **Git Bash** from the repository root, with all changes committed. Once per terminal:
+
+```bash
+export AWS_REGION=ap-south-1 AWS_PAGER="" MSYS_NO_PATHCONV=1
+aws sts get-caller-identity          # checks the AWS sign-in
+```
+
+### Start
+
+```bash
+# 1. State bucket, image repository and deploy role
+rm -f infra/bootstrap/backend.hcl    # only if everything was deleted before
+bash scripts/aws-bootstrap.sh
+
+# 2. The whole site; prints its address at the end
+bash scripts/deploy-aws.sh
+
+# 3. Tell GitHub the new address
+gh variable set SITE_URL --body "$(terraform -chdir=infra/live output -raw site_url)"
+
+# 4. Budget and alarms. First copy infra/monitoring/terraform.tfvars.example to terraform.tfvars and set your email
+bash scripts/build-assistant.sh
+terraform -chdir=infra/monitoring init -reconfigure -backend-config=../live/backend.hcl
+terraform -chdir=infra/monitoring apply
+
+# 5. Turn automatic deployments and the uptime check on
+gh workflow enable pipeline.yml
+gh workflow enable uptime.yml
+```
+
+Type `yes` when Terraform asks, and confirm the subscription email from AWS to receive alarms. The staff email is in `infra/live/terraform.tfvars` and the password in `infra/live/.staff-password.txt`; neither file is committed.
+
+### Delete everything from AWS
+
+> **This can't be undone.** The database and its backups are deleted, and no final snapshot is kept.
+
+Delete in this order, and go on only when the step before has finished without errors. The state bucket goes last, because Terraform needs it to know what to delete.
+
+```bash
+# 1. Stop automatic deployments and the uptime check
+gh workflow disable pipeline.yml
+gh workflow disable uptime.yml
+
+# 2. Budget and alarms
+terraform -chdir=infra/monitoring destroy
+
+# 3. The site and the database (can take 30 minutes or more)
+terraform -chdir=infra/live destroy -var image_tag=none
+
+# 4. Image repository and deploy role. The state bucket is protected, so Terraform lets go of it first
+BUCKET=$(terraform -chdir=infra/bootstrap output -raw state_bucket)
+terraform -chdir=infra/bootstrap state rm aws_s3_bucket.state
+terraform -chdir=infra/bootstrap destroy
+
+# 5. Empty the state bucket, including old versions, and delete it
+aws s3api list-object-versions --bucket "$BUCKET" --output text \
+    --query '[Versions,DeleteMarkers][].[Key,VersionId]' | tr -d '\r' |
+while read -r KEY VERSION; do
+    aws s3api delete-object --bucket "$BUCKET" --key "$KEY" --version-id "$VERSION" </dev/null
+done
+aws s3 rb "s3://$BUCKET"
+rm -f infra/bootstrap/backend.hcl infra/live/backend.hcl
+```
+
+Check that nothing is left; each command should print nothing:
+
+```bash
+aws rds describe-db-instances --query 'DBInstances[].DBInstanceIdentifier' --output text
+aws lambda list-functions --query "Functions[?starts_with(FunctionName, 'ngo-')].FunctionName" --output text
+aws s3api list-buckets --query "Buckets[?starts_with(Name, 'ngo-')].Name" --output text
+```
 
 ## Tests and security scan
 
